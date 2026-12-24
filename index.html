@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Secure Typing Duel</title>
+<style>
+:root{--ink:#f4f6ff;--card:#1f2147;--line:#383b75;--p1:#38d6ff;--p2:#ff6b9d;--gold:#ffd23f;--ok:#4ade80;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:#12132d;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:20px}
+h1{font:800 clamp(2rem,7vw,3.4rem)/1 "Courier New",monospace;text-align:center;margin:12px 0}
+h1::after{content:"_";color:var(--gold);animation:blink 1s steps(2) infinite}
+h1+p{text-align:center;color:#b8bce8}
+h2{font-size:1.2rem;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.vs section{margin:0;border-top:8px solid var(--p1);transition:transform .2s}
+.vs section:focus-within{transform:translateY(-4px)}
+.vs .b{border-top-color:var(--p2)}
+input,textarea,button{font:inherit;width:100%;padding:12px;margin:5px 0;border-radius:10px;border:2px solid var(--line);background:#141534;color:var(--ink)}
+input:focus,textarea:focus{border-color:var(--gold);outline:0}
+button{background:var(--gold);border-color:var(--gold);color:#1b1500;font-weight:700;cursor:pointer;transition:transform .1s}
+button:hover:enabled{transform:scale(1.02)}
+button.alt{background:transparent;color:var(--ink);border-color:var(--line)}
+button:disabled{opacity:.35;cursor:default}
+#msg{text-align:center;color:var(--gold);min-height:1.5em;font-weight:600}
+#game{border:3px solid var(--p1)}#game.two{border-color:var(--p2)}
+#time{font:800 3.5rem "Courier New",monospace;text-align:center}
+.bar{height:10px;background:#141534;border-radius:9px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .15s}
+.live{display:flex;justify-content:space-around;font-size:1.2rem;font-weight:700}
+#passage{font:1.4rem/1.9 "Courier New",monospace;user-select:none;margin:14px 0}
+.y{color:var(--ok)}.n{background:var(--bad);color:#200}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left}
+.scroll{overflow:auto;max-height:260px}
+dialog{background:var(--card);color:var(--ink);border:3px solid var(--gold);border-radius:20px;text-align:center;padding:30px;min-width:280px}
+dialog::backdrop{background:#000a}
+dialog b{display:block;font-size:2.4rem;color:var(--gold)}
+[hidden]{display:none!important}
+.track{background:#141534;border-radius:12px;padding:8px 12px;margin:8px 0;background-image:repeating-linear-gradient(90deg,transparent 0 38px,#ffffff14 38px 40px)}
+.lane{position:relative;height:38px;border-bottom:2px dashed var(--line)}
+.lane:last-child{border:0}
+.car{position:absolute;left:0;top:2px;font-size:1.7rem;transition:left .15s linear;transform:scaleX(-1)}
+.flag{position:absolute;right:0;top:4px;font-size:1.4rem}
+select{width:100%;padding:12px;margin:5px 0;border-radius:10px;border:2px solid var(--line);background:#141534;color:var(--ink);font:inherit}
+canvas{width:100%;max-width:420px;background:#141534;border-radius:10px}
+#board{display:flex;justify-content:space-between;align-items:center;font-size:1.3rem;font-weight:800}
+#board span:first-child{color:var(--p1)}#board span:last-child{color:var(--p2)}
+#board b{font-size:2rem;color:var(--gold)}
+.cur{border-bottom:4px solid var(--gold);animation:blink .8s steps(2) infinite}
+.bar.ghost i{background:#8a8fd0}
+#combo{text-align:center;font-weight:800;color:var(--gold);min-height:1.5em}
+.shake{animation:shake .2s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.c{position:fixed;top:-12px;width:9px;height:14px;pointer-events:none;animation:fall 2.5s linear forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+@keyframes blink{50%{opacity:0}}
+@media(max-width:560px){.vs{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Secure Typing Duel</h1>
+<p>Two players, three rounds. Player 2 races against Player 1’s ghost car.</p>
+<p id="msg" role="status"></p>
+
+<button class="alt" id="mute">Sound: on</button>
+<div id="setup">
+  <div class="vs" id="players"></div>
+  <label for="lvl">Difficulty</label>
+  <select id="lvl"><option value="0">Easy: 75 seconds, short text</option><option value="1" selected>Normal: 60 seconds</option><option value="2">Hard: 45 seconds, long text</option></select>
+  <button id="start" disabled>Start match</button>
+</div>
+
+<section id="game" hidden>
+  <div id="board"></div>
+  <h2 id="turn"></h2>
+  <div id="time">60</div>
+  <div class="track"><div class="lane"><span class="car" id="me">🏎️</span><span class="flag">🏁</span></div><div class="lane"><span class="car" id="gh">👻</span><span class="flag">🏁</span></div></div>
+  <div class="bar" title="Progress"><i id="prog"></i></div>
+  <div id="target"></div><div id="combo"></div>
+  <div class="live"><span id="lw">0 WPM</span><span id="la">100% accuracy</span></div>
+  <div id="passage"></div>
+  <textarea id="box" rows="3" disabled aria-label="Type the passage here" spellcheck="false" autocomplete="off"></textarea>
+  <button id="go">Start my turn</button>
+</section>
+
+<section><h2>Results</h2><div class="scroll" id="results"></div></section>
+<section><h2>Leaderboard: top 5 speeds</h2><div id="top"></div></section>
+<section><h2>Match history</h2><div class="scroll" id="history"></div></section>
+<section>
+  <h2>Security</h2>
+  <button class="alt" id="verify">Check submissions for tampering</button>
+  <div class="scroll" id="log"></div>
+</section>
+<dialog id="win"><p>Match winner</p><b id="who"></b><p id="score"></p><canvas id="chart" width="420" height="200"></canvas><button onclick="$('win').close()">Play again</button></dialog>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const PASSAGES=["the quick brown fox jumps over the lazy dog near the river bank",
+"operating systems manage memory processes and files for every program",
+"a good programmer writes simple code and tests it again and again",
+"shell scripts can automate boring tasks and save a lot of time",
+"practice makes a typist faster and accuracy makes a typist better"];
+let db={users:{},subs:[],matches:[],log:[]};
+try{db=JSON.parse(localStorage.getItem("duel"))||db}catch(e){}
+const save=()=>{try{localStorage.setItem("duel",JSON.stringify(db))}catch(e){say("Could not save in this browser.")}};
+const say=t=>$("msg").textContent=t;
+const log=t=>{db.log.unshift(new Date().toLocaleString()+"  "+t);db.log.length=Math.min(db.log.length,100);save()};
+const hash=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const table=(head,rows)=>rows.length?"<table><tr>"+head.map(h=>"<th>"+h+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("")+"</table>":"<p>Nothing yet. Play a match.</p>";
+
+let P=[null,null],match,timer,started;
+let sound=true,ac,streak=0,last=0,LIMIT=60,tl=[],ghostTL=null;
+function beep(f,d=.06){
+  if(!sound)return;
+  try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();
+    o.frequency.value=f;g.gain.value=.06;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}
+}
+function confetti(){
+  for(let i=0;i<90;i++){const c=document.createElement("i");c.className="c";
+    c.style.cssText=`left:${Math.random()*100}vw;background:hsl(${Math.random()*360},90%,60%);animation-delay:${Math.random()}s`;
+    $("win").open?$("win").append(c):document.body.append(c);setTimeout(()=>c.remove(),3600)}
+}
+
+function drawPlayers(){
+  $("players").innerHTML=[0,1].map(i=>`<section class="${i?"b":"a"}"><h2>Player ${i+1}${P[i]?": "+P[i]:""}</h2>${P[i]
+  ?`<button class="alt" onclick="logout(${i})">Log out</button>`
+  :`<input id="u${i}" placeholder="Username" aria-label="Username"><input id="w${i}" type="password" placeholder="Password" aria-label="Password"><button onclick="auth(${i},false)">Log in</button><button class="alt" onclick="auth(${i},true)">Register</button>`}</section>`).join("");
+  $("start").disabled=!(P[0]&&P[1]);
+}
+function logout(i){P[i]=null;drawPlayers()}
+async function auth(i,isNew){
+  const u=$("u"+i).value.trim(),w=$("w"+i).value;
+  if(!/^[A-Za-z0-9_]{3,12}$/.test(u))return say("Username needs 3 to 12 letters, numbers or underscores.");
+  if(w.length<4)return say("Password needs at least 4 characters.");
+  if(P.includes(u))return say(u+" is already logged in.");
+  const key="user:"+u,found=db.users[key];
+  if(isNew){
+    if(found)return say("That username is taken. Log in instead.");
+    const salt=crypto.randomUUID();
+    db.users[key]={salt,hash:await hash(salt+w)};
+    log("Registered "+u);
+  }else if(!found||await hash(found.salt+w)!==found.hash){
+    log("Failed login "+u);render();return say("Wrong username or password.");
+  }
+  P[i]=u;log("Login "+u);say(u+" is ready.");drawPlayers();render();
+}
+
+$("start").onclick=()=>{
+  match={id:Date.now(),round:1,turn:0,wins:[0,0],total:[0,0],scores:[],order:[...PASSAGES].sort(()=>Math.random()-.5),wpms:[[],[]]};
+  const lv=+$("lvl").value;LIMIT=[75,60,45][lv];
+  if(lv===2)match.order=match.order.map((x,i)=>x+" "+PASSAGES[(i+2)%5]);
+  $("setup").hidden=true;$("game").hidden=false;say("");ready();
+};
+function ready(){
+  $("game").classList.toggle("two",match.turn===1);
+  $("prog").style.width="0";$("lw").textContent="0 WPM";$("la").textContent="100% accuracy";
+  $("turn").textContent=`Round ${match.round} of 3: ${P[match.turn]}'s turn`;
+  $("time").textContent=LIMIT;$("box").value="";$("box").disabled=true;
+  $("passage").textContent="The passage appears when you start.";
+  $("go").hidden=false;$("go").focus();
+  $("board").innerHTML=`<span>${P[0]}</span><b>${match.wins[0]} : ${match.wins[1]}</b><span>${P[1]}</span>`;
+  streak=last=0;$("combo").textContent="";tl=[];$("me").style.left="0";$("gh").style.left="0";
+  if(!match.turn)ghostTL=null;
+  $("gh").parentElement.hidden=!ghostTL;
+  $("target").textContent=ghostTL?`Race ${P[0]}'s ghost to the finish line!`:"";
+}
+function paint(){
+  const t=$("box").value,p=match.order[match.round-1];
+  const ok=[...t].filter((c,i)=>p[i]===c).length;
+  $("prog").style.width=Math.min(t.length/p.length*100,100)+"%";
+  $("me").style.left=`calc(${Math.min(t.length/p.length,1)*100}% - ${Math.min(t.length/p.length,1)*34}px)`;
+  if(started)tl.push([Date.now()-started,t.length]);
+  if(t.length>last){
+    const good=t[t.length-1]===p[t.length-1];
+    streak=good?streak+1:0;beep(good?600:150);
+    if(!good){$("game").classList.add("shake");setTimeout(()=>$("game").classList.remove("shake"),200)}
+  }
+  last=t.length;$("combo").textContent=streak>=5?`Streak x${streak}`:"";
+  if(t){
+    $("lw").textContent=Math.round(ok*12/Math.max((Date.now()-started)/1000,1))+" WPM";
+    $("la").textContent=Math.floor(ok*100/t.length)+"% accuracy";
+  }
+  $("passage").innerHTML=[...match.order[match.round-1]].map((c,i)=>`<span class="${i<t.length?(t[i]===c?"y":"n"):i===t.length?"cur":""}">${c}</span>`).join("");
+}
+$("go").onclick=()=>{
+  $("go").hidden=true;
+  let n=3;$("passage").textContent="Get ready: "+n;
+  const count=setInterval(()=>{
+    if(--n){beep(440,.15);$("passage").textContent="Get ready: "+n;return}
+    clearInterval(count);beep(880,.3);begin();
+  },700);
+};
+function begin(){
+  $("box").disabled=false;$("box").focus();started=Date.now();paint();
+  timer=setInterval(()=>{
+    const left=LIMIT-Math.floor((Date.now()-started)/1000);
+    $("time").textContent=Math.max(left,0);
+    $("time").style.color=left<=10?"var(--bad)":"";
+    if(ghostTL){const el=Date.now()-started;let c=0;for(const[x,y]of ghostTL){if(x<=el)c=y;else break}
+      const f=Math.min(c/match.order[match.round-1].length,1);$("gh").style.left=`calc(${f*100}% - ${f*34}px)`}
+    if(left<=0)finish(true);
+  },200);
+}
+$("box").oninput=paint;
+$("box").onpaste=$("box").ondrop=e=>{e.preventDefault();say("Pasting is not allowed.")};
+$("box").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();finish(false)}};
+
+async function finish(timeout){
+  if($("box").disabled)return;
+  clearInterval(timer);$("box").disabled=true;
+  const p=match.order[match.round-1],t=$("box").value,secs=Math.max((Date.now()-started)/1000,1),i=match.turn,name=P[i];
+  const status=timeout||secs>LIMIT?"late":t?"accepted":"rejected";
+  const ok=[...p].filter((c,k)=>t[k]===c).length;
+  const wpm=status==="accepted"?Math.round(ok*12/secs):0,acc=status==="accepted"?Math.floor(ok*100/p.length):0;
+  const words=t.split(" "),miss=p.split(" ").map((w,k)=>w===words[k]?null:`${w} → ${words[k]||"(missing)"}`).filter(Boolean);
+  const s={match:match.id,round:match.round,name,text:t,wpm,acc,status};
+  s.hash=await hash(JSON.stringify(s));
+  db.subs.push(s);if(i===0)ghostTL=tl.slice();match.wpms[i].push(wpm);log(`${name} round ${s.round}: ${status}, ${wpm} WPM, ${acc}%`);
+  match.scores[i]=wpm*acc;match.total[i]+=wpm*acc;
+  say(`${name}: ${status}, ${wpm} WPM, ${acc}% accuracy.`+(status==="accepted"&&miss.length?" Mistakes: "+miss.join(", "):""));
+  if(i===0){match.turn=1}else{
+    const [a,b]=match.scores;
+    if(a!==b)match.wins[a>b?0:1]++;
+    $("msg").textContent+=` Round ${match.round} winner: ${a===b?"tie":P[a>b?0:1]}.`;
+    match.turn=0;match.round++;
+  }
+  render();
+  if(match.round<=3)return ready();
+  const d=match.wins[0]-match.wins[1]||match.total[0]-match.total[1];
+  const winner=d>0?P[0]:d<0?P[1]:"Tie";
+  db.matches.unshift([new Date().toLocaleString(),P[0]+" vs "+P[1],match.wins.join("-"),winner]);
+  log("Match winner: "+winner);
+  $("msg").textContent+=` Match winner: ${winner}.`;
+  $("game").hidden=true;$("setup").hidden=false;render();
+  $("who").textContent=winner;$("score").textContent=`Rounds won: ${P[0]} ${match.wins[0]}, ${P[1]} ${match.wins[1]}`;$("win").showModal();drawChart();confetti();[523,659,784].forEach((f,k)=>setTimeout(()=>beep(f,.25),k*180));
+}
+
+function drawChart(){
+  const c=$("chart").getContext("2d"),w=420,h=200,mx=Math.max(10,...match.wpms.flat());
+  c.clearRect(0,0,w,h);c.font="13px sans-serif";c.fillStyle="#f4f6ff";c.fillText("WPM per round",10,16);
+  [0,1,2].forEach(r=>[0,1].forEach(k=>{
+    const v=match.wpms[k][r]||0,bh=v/mx*(h-70),x=40+r*120+k*45;
+    c.fillStyle=k?"#ff6b9d":"#38d6ff";c.fillRect(x,h-30-bh,38,bh);
+    c.fillStyle="#f4f6ff";c.fillText(v,x+8,h-34-bh);
+    if(!k)c.fillText("Round "+(r+1),x+10,h-10);
+  }));
+  c.fillStyle="#38d6ff";c.fillText(P[0],250,16);c.fillStyle="#ff6b9d";c.fillText(P[1],330,16);
+}
+function render(){
+  const best={};db.subs.forEach(x=>{if(x.status==="accepted"&&(!best[x.name]||x.wpm>best[x.name].wpm))best[x.name]=x});
+  $("top").innerHTML=table(["#","Player","Best WPM","Accuracy"],Object.values(best).sort((a,b)=>b.wpm-a.wpm).slice(0,5).map((x,i)=>[i+1,x.name,x.wpm,x.acc+"%"]));
+  $("results").innerHTML=table(["Player","Round","WPM","Accuracy","Status"],db.subs.slice().reverse().map(s=>[s.name,s.round,s.wpm,s.acc+"%",s.status]));
+  $("history").innerHTML=table(["Date","Players","Rounds","Winner"],db.matches);
+  $("log").innerHTML=table(["Activity log"],db.log.map(l=>[l]));
+}
+$("verify").onclick=async()=>{
+  if(!db.subs.length)return say("No submissions to check yet.");
+  let bad=0;
+  for(const {hash:h,...s} of db.subs)if(await hash(JSON.stringify(s))!==h)bad++;
+  log(bad?`Tampering found in ${bad} submission(s)`:"All submissions intact");
+  say(bad?`${bad} submission(s) were changed.`:"All submissions are intact.");render();
+};
+$("mute").onclick=()=>{sound=!sound;$("mute").textContent="Sound: "+(sound?"on":"off")};
+drawPlayers();render();
+</script>
+</body>
+</html>
